@@ -9,6 +9,20 @@ local pon = 0
 local tptp = 0
 local set = 0
 local main = {}
+
+local L = "labyrinthus:"
+local function bg(x,y) return minetest.get_node({x=x,y=y,z=-76}).name end
+local function fg(x,y) return minetest.get_node({x=x,y=y,z=-77}).name end
+local function set_fg(x,y,name,p2) minetest.set_node({x=x,y=y,z=-77},{name=name,param2=p2}) end
+local function count(player,s) return player:get_inventory():get_stack(s,1):get_count() end
+local function set_count(player,s,n) player:get_inventory():set_stack(s,1,L.."dirt "..n) end
+local function each_cell(f) for x=10,29 do for y=9,20 do f(x,y) end end end
+
+local DIRS = {
+  right={dx=1,dy=0,bit=1,opp="left"}, up  ={dx=0,dy=1, bit=2,opp="down"},
+  left ={dx=-1,dy=0,bit=3,opp="right"}, down={dx=0,dy=-1,bit=4,opp="up"},
+}
+
 main.get_formspec = function(player, pos)
 	if player == nil then
         return
@@ -64,7 +78,7 @@ minetest.register_on_joinplayer(function(player)
 		offset = {x=0, y=30},
 		alignment = {x=1, y=0},
 		number = 0xFFFFFF ,
-		text = "Game Version	 :  2.19.0",
+		text = "Game Version	 :  2.20.0",
 	})
     hud_levels[name] = player:hud_add({
 		hud_elem_type = "text",
@@ -164,17 +178,18 @@ local node_list1 = {
 	{"_","labyrinthus:arrow_path_button",		"labyrinthus_sand.png^labyrinthus_arrow_path_button.png",					10,	6,	true},
 	{"#","labyrinthus:ball3",					"labyrinthus_sand.png^labyrinthus_ball2.png",								6,	2,	true},
 	{"'","labyrinthus:ice_with_yellow",			"labyrinthus_ice3.png^labyrinthus_yellow2.png",								7,	5,	true},
-	{"*","labyrinthus:dirt_with_yellow_circle",	"labyrinthus_dirt.png^labyrinthus_yellow_circle.png",						1,	7,	true},
-	{"+","labyrinthus:dirt_with_red_circle",	"labyrinthus_dirt.png^labyrinthus_red_circle.png",							2,	7,	true},
+	{"*","labyrinthus:dirt_with_yellow_circle",	"labyrinthus_dirt.png^labyrinthus_yellow_circle.png",						2,	7,	true},
+	{"+","labyrinthus:dirt_with_red_circle",	"labyrinthus_dirt.png^labyrinthus_red_circle.png",							3,	7,	true},
 	{"~","labyrinthus:arrow_path_with_green",	"labyrinthus_sand.png^labyrinthus_arrow_path.png^labyrinthus_green.png",	2,	5,	true},
-	{"@","labyrinthus:cross_red",				"labyrinthus_sand.png^labyrinthus_cross_red.png",							4,	7,	true},
-	{"?","labyrinthus:cross_green",				"labyrinthus_sand.png^labyrinthus_cross_green.png",							5,	7,	true},
-	{"\\","labyrinthus:cross_switch",			"labyrinthus_sand.png^labyrinthus_cross_switch.png",						3,	7,	true},
+	{"@","labyrinthus:cross_red",				"labyrinthus_sand.png^labyrinthus_cross_red.png",							5,	7,	true},
+	{"?","labyrinthus:cross_green",				"labyrinthus_sand.png^labyrinthus_cross_green.png",							6,	7,	true},
+	{"\\","labyrinthus:cross_switch",			"labyrinthus_sand.png^labyrinthus_cross_switch.png",						4,	7,	true},
 	{"{","labyrinthus:grey_sand",				"labyrinthus_sand.png^labyrinthus_grey3.png",								2,	3,	true},
 	{"[","labyrinthus:red_dirt",				"labyrinthus_dirt.png^labyrinthus_red3.png",								1,	6,	true},
 	{"]","labyrinthus:water_eye1_with_green",	"labyrinthus_water.png^labyrinthus_water_eye.png^labyrinthus_green.png",	1,	5,	false},
-
 	{"\"","labyrinthus:blue_cross_with_yellow",	"labyrinthus_sand.png^labyrinthus_blue_cross.png^labyrinthus_yellow2.png",	9,	5,	true},
+
+	{"€","labyrinthus:arrow6",					"labyrinthus_sand.png^labyrinthus_arrow4.png",								1,	7,	true},
 	
 	{"!","labyrinthus:button12",				"labyrinthus_sand.png^labyrinthus_button2.png",								0, 	0,	true},
 	{"$","labyrinthus:button2_1",				"labyrinthus_sand.png^labyrinthus_button_2.png",							0,	0,	true},
@@ -187,7 +202,6 @@ local node_list1 = {
 	{"}","labyrinthus:water_eye2_with_green",	"labyrinthus_water.png^labyrinthus_water_eye.png^labyrinthus_green.png",	0,	0,	true},
 	{"`","labyrinthus:button2_2",				"labyrinthus_dirt.png^labyrinthus_button_2.png",							0,	0,	true},
 	{"^","labyrinthus:button3_2",				"labyrinthus_dirt.png^labyrinthus_button_3.png",							0,	0,	true},
-	--noch offen: 94/94
 }
 
 local node_list2 = {
@@ -301,17 +315,6 @@ function get_item_list2(list, x, y, row_num)
 	return ""
 end
 
-function utf8_char(s,n)
-	local k = 0
-	for uchar in string.gmatch(s, "([%z\1-\127\194-\244][\128-\191]*)") do
-        k = k+1
-		if k == n then
-			return uchar
-		end
-    end
-	return ""
-end
-
 minetest.register_globalstep(function(dtime)
 	timer = timer + dtime
     timer2 = timer2 + dtime
@@ -342,7 +345,7 @@ function change_timer(player)
 	for j=10,29 do
 		for l=9,20 do
 			for m=0,30 do
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:time"..m and (time == 2 or pon == 2) and y ~= 0 then
+				if bg(j,l) == "labyrinthus:time"..m and (time == 2 or pon == 2) and y ~= 0 then
 					if m ~= 0 then
 						minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:time"..(m-1)})
 						if message then
@@ -355,7 +358,7 @@ function change_timer(player)
 						minetest.chat_send_all("you run out of time")
 						for j=10,29 do
 							for l=9,20 do
-								if minetest.get_node({x=j, y=l, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:nyancat2" then
+								if fg(j,l) == "nyancat:nyancat" or fg(j,l) == "labyrinthus:nyancat2" then
 									minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 								end
 							end
@@ -369,7 +372,7 @@ end
 
 
 function dot_help(j, l)
-	return (minetest.get_node({x=j, y=l, z=-77}).name == "air" or (minetest.get_node({x=j, y=l, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:nyancat2"))
+	return (fg(j,l) == "air" or (fg(j,l) == "nyancat:nyancat" or fg(j,l) == "labyrinthus:nyancat2"))
 end
 
 local directions = {
@@ -402,7 +405,7 @@ function change_dots()
     local dd2 = 0
 	for j=10,29 do
 		for l=9,20 do
-			if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:round2" and dd == 0 then
+			if bg(j,l) == "labyrinthus:round2" and dd == 0 then
 				local d = 0
 				for k=1,2 do
 					if d == 0 then
@@ -475,7 +478,7 @@ function change_dots()
 					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:round1"})
 				end
 			end
-			if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:round4" and dd2 == 0 then
+			if bg(j,l) == "labyrinthus:round4" and dd2 == 0 then
 				local d = 0
 				for k=1,2 do
 					if d == 0 then
@@ -642,7 +645,7 @@ create2.get_formspec = function(player, pos)
 			end
 			local name1 = row_labels1 .. string.char(96 + col) -- a,b,c...
 			local name2 = row_labels2 .. string.char(96 + col) -- a,b,c...
-			if row < 7 or col < 6 then
+			if row < 7 or col < 7 then
 				formspec = formspec .. string.format("image_button[%.2f,%.2f;0.6,0.6;%s;%s;]", x1, y, img1, name1)
 			end
 			if row < 6 or (row < 7 and col < 2) then
@@ -891,296 +894,230 @@ function update()
 	if green > 0 then
 		d = 1
 	end
-    for i=10,29 do
-        for k=9,20 do
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:eye1" then
-                if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:glass" then
-                    minetest.set_node({x=i, y=k, z=-77}, {name="labyrinthus:eye2"})
-                end
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button12" and minetest.get_node({x=i, y=k, z=-77}).name == "air" then
-                dd = dd+1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button1" then
-                if minetest.get_node({x=i, y=k, z=-77}).name ~= "air" and minetest.get_node({x=i, y=k, z=-77}).name ~= "nyancat:nyancat" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyancat2" and minetest.get_node({x=i, y=k, z=-77}).name:match('%f[%a]labyrinthus:wire%f[%A]') == nil and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball4" then
-					ddd = 1
-				end
-				if minetest.get_node({x=i, y=k, z=-77}).name ~= "air" and minetest.get_node({x=i, y=k, z=-77}).name:match('%f[%a]labyrinthus:wire%f[%A]') == nil and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball4" then
-					ddd2 = 1
-				end
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button_eye" then
-				if minetest.get_node({x=i, y=k, z=-77}).name ~= "air" and minetest.get_node({x=i, y=k, z=-77}).name:match('%f[%a]labyrinthus:wire%f[%A]') == nil and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:ball4" then
-					ddd3 = 1
-				end
-			end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:arrow_path_button" then
-				dd2 = dd2+1
-				if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:arrow4" then
-					dd3 = dd3+1
-				end
-			end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:apple" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:water_ball" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:red2" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:green2" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:blue2"  or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:meselamp2" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:diamondblock" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:pbj_pup" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:blue" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:yellow" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:2red" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:2blue" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:backward_arrow" then
-				d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:green" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:green_dirt" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:water_wood_with_green" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:ice_with_green" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:arrow_path_with_green" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:water_eye1_with_green" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:water_eye2_with_green" then
-				d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:ball1" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:blue_cross_with_yellow" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember1_off" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember2_off" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember3_off" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember4_off" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember5_off" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:remember5_temp" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:00" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:0" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:eye1" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:eye2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan1" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan3" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan4" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:arrow3" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:box" and (minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:junglewood" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:wood2") and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan1" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan2" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan3" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:nyan4" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:arrow3" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name ~= "labyrinthus:red_sand" and minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:red" then
-                d = 1
-			end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:grey_sand" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:grey3" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button11" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button12" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:round3" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:round2" or minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:round4" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:arrow3" and minetest.get_node({x=i-1, y=k, z=-77}).name ~= "labyrinthus:arrow3" and minetest.get_node({x=i+1, y=k, z=-77}).name ~= "labyrinthus:arrow3" and minetest.get_node({x=i, y=k-1, z=-77}).name ~= "labyrinthus:arrow3" and minetest.get_node({x=i, y=k+1, z=-77}).name ~= "labyrinthus:arrow3" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:red_cross" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:red_pyramid" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:green_cross" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:green_pyramid" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:blue_cross" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:blue_pyramid" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:dirt_with_yellow_circle" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:arrow5_yellow" then
-                d = 1
-            end
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:dirt_with_red_circle" and minetest.get_node({x=i, y=k, z=-77}).name ~= "labyrinthus:arrow5_red" then
-                d = 1
-            end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:nyan1" then
-                d1 = d1+1
-            end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:nyan2" then
-                d2 = d2+1
-            end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:nyan3" then
-                d3 = d3+1
-            end
-            if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:nyan4" then
-                d4 = d4+1
-            end
-        end
-    end
-    for i=10,29 do
-        for k=9,20 do
-            if d1 > 0 and d2 > 0 and d3 > 0 and d4 > 0 then
-				local d5 = 0
-				if d1 <= d2 and d1 <= d3 and d1 <= d4 then
-					d5 = 1
-				elseif d2 <= d1 and d2 <= d3 and d2 <= d4 then
-					d5 = 2
-				elseif d3 <= d1 and d3 <= d2 and d3 <= d4 then
-					d5 = 3
-				else
-					d5 = 4
-				end
-                if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:nyan"..d5 then
-                    if d5 == 4 then
-						if minetest.get_node({x=i-1, y=k-1, z=-77}).name == "labyrinthus:nyan1" and minetest.get_node({x=i-1, y=k, z=-77}).name == "labyrinthus:nyan2" and minetest.get_node({x=i, y=k-1, z=-77}).name == "labyrinthus:nyan3" then
-						else
-							d = 1
-						end
-					elseif d5 == 3 then
-						if minetest.get_node({x=i-1, y=k, z=-77}).name == "labyrinthus:nyan1" and minetest.get_node({x=i-1, y=k+1, z=-77}).name == "labyrinthus:nyan2" and minetest.get_node({x=i, y=k+1, z=-77}).name == "labyrinthus:nyan4" then
-						else
-							d = 1
-						end
-					elseif d5 == 2 then
-						if minetest.get_node({x=i, y=k-1, z=-77}).name == "labyrinthus:nyan1" and minetest.get_node({x=i+1, y=k-1, z=-77}).name == "labyrinthus:nyan3" and minetest.get_node({x=i+1, y=k, z=-77}).name == "labyrinthus:nyan4" then
-						else
-							d = 1
-						end
-					else
-						if minetest.get_node({x=i, y=k+1, z=-77}).name == "labyrinthus:nyan2" and minetest.get_node({x=i+1, y=k, z=-77}).name == "labyrinthus:nyan3" and minetest.get_node({x=i+1, y=k+1, z=-77}).name == "labyrinthus:nyan4" then
-						else
-							d = 1
-						end
-					end
-                end
-            end
-        end
-    end
-	if dd2 == dd3 and dd2 > 0 then
-		for j=10,29 do
-			for l=9,20 do
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:arrow4_2" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:sand"})
-				end
+    each_cell(function(x, y)
+		local b = bg(x, y)
+		local f = fg(x, y)
+		if b == "labyrinthus:eye1" then
+			if f == "labyrinthus:glass" then
+				minetest.set_node({x=x, y=y, z=-77}, {name="labyrinthus:eye2"})
 			end
 		end
-	end
-    if ddd == 1 then
-        for j=10,29 do
-            for l=9,20 do
-                if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:button2" then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-					if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:dirt" then
-						minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:button2_2"})
-					else
-						minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:button2_1"})
-					end
-                    ddd = 1
-                end
-            end
-        end
-    else
-        for j=10,29 do
-            for l=9,20 do
-                if (minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:button2_1") and minetest.get_node({x=j, y=l, z=-77}).name == "air" and ddd == 0 then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:button2"})
-                    minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:sand"})
-                end
-				if (minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:button2_2") and minetest.get_node({x=j, y=l, z=-77}).name == "air" and ddd == 0 then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:button2"})
-                    minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:dirt"})
-                end
-            end
-        end
-    end
-	if ddd2 == 1 then
-        for j=10,29 do
-            for l=9,20 do
-                if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:button3" then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-					if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:dirt" then
-						minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:button3_2"})
-					else
-						minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:button3_1"})
-					end
-                    ddd = 1
-                end
-            end
-        end
-    else
-        for j=10,29 do
-            for l=9,20 do
-                if (minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:button3_1") and minetest.get_node({x=j, y=l, z=-77}).name == "air" and ddd2 == 0 then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:button3"})
-                    minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:sand"})
-                end
-				if (minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:button3_2") and minetest.get_node({x=j, y=l, z=-77}).name == "air" and ddd2 == 0 then
-                    minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:button3"})
-                    minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:dirt"})
-                end
-            end
-        end
-    end
-	if ddd3 == 1 then
-		for j=10,29 do
-			for l=9,20 do
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye1" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye2"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye1_with_yellow" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye2_with_yellow"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye1_with_cyan" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye2_with_cyan"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye1_with_green" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye2_with_green"})
-				end
+		if b == "labyrinthus:button12" and f == "air" then
+			dd = dd+1
+		end
+		if b == "labyrinthus:button1" then
+			if f ~= "air" and f ~= "nyancat:nyancat" and f ~= "labyrinthus:nyancat2" and f:match('%f[%a]labyrinthus:wire%f[%A]') == nil and f ~= "labyrinthus:ball2" and f ~= "labyrinthus:ball4" then
+				ddd = 1
+			end
+			if f ~= "air" and f:match('%f[%a]labyrinthus:wire%f[%A]') == nil and f ~= "labyrinthus:ball2" and f ~= "labyrinthus:ball4" then
+				ddd2 = 1
 			end
 		end
-	else
-		for j=10,29 do
-			for l=9,20 do
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye2" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye1"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye2_with_yellow" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye1_with_yellow"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye2_with_cyan" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye1_with_cyan"})
-				end
-				if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:water_eye2_with_green" then
-					minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:water_eye1_with_green"})
-				end
+		if b == "labyrinthus:button_eye" then
+			if f ~= "air" and f:match('%f[%a]labyrinthus:wire%f[%A]') == nil and f ~= "labyrinthus:ball2" and f ~= "labyrinthus:ball4" then
+				ddd3 = 1
 			end
 		end
-	end
+		if b == "labyrinthus:arrow_path_button" then
+			dd2 = dd2+1
+			if f == "labyrinthus:arrow4" then
+				dd3 = dd3+1
+			end
+		end
+		if f == "labyrinthus:apple" or f == "labyrinthus:water_ball" or f == "labyrinthus:red2" or f == "labyrinthus:green2" or f == "labyrinthus:blue2"  or f == "labyrinthus:meselamp2" or f == "labyrinthus:diamondblock" or f == "labyrinthus:pbj_pup" or f == "labyrinthus:blue" or f == "labyrinthus:yellow" then
+			d = 1
+		end
+		if f == "labyrinthus:2red" or f == "labyrinthus:2blue" or f == "labyrinthus:backward_arrow" then
+			d = 1
+		end
+		if b == "labyrinthus:green" or b == "labyrinthus:green_dirt" or b == "labyrinthus:water_wood_with_green" or b == "labyrinthus:ice_with_green" or b == "labyrinthus:arrow_path_with_green" or b == "labyrinthus:water_eye1_with_green" or b == "labyrinthus:water_eye2_with_green" then
+			d = 1
+		end
+		if b == "labyrinthus:ball1" then
+			d = 1
+		end
+		if b == "labyrinthus:blue_cross_with_yellow" then
+			d = 1
+		end
+		if f == "labyrinthus:remember1_off" or f == "labyrinthus:remember2_off" or f == "labyrinthus:remember3_off" or f == "labyrinthus:remember4_off" or f == "labyrinthus:remember5_off" or f == "labyrinthus:remember5_temp" then
+			d = 1
+		end
+		if b == "labyrinthus:00" and f ~= "labyrinthus:0" then
+			d = 1
+		end
+		if b == "labyrinthus:eye1" and f ~= "labyrinthus:eye2" and f ~= "labyrinthus:nyan1" and f ~= "labyrinthus:nyan2" and f ~= "labyrinthus:nyan3" and f ~= "labyrinthus:nyan4" and f ~= "labyrinthus:arrow3" then
+			d = 1
+		end
+		if b == "labyrinthus:box" and (f ~= "labyrinthus:junglewood" and f ~= "labyrinthus:wood2") and f ~= "labyrinthus:nyan1" and f ~= "labyrinthus:nyan2" and f ~= "labyrinthus:nyan3" and f ~= "labyrinthus:nyan4" and f ~= "labyrinthus:arrow3" then
+			d = 1
+		end
+		if b ~= "labyrinthus:red_sand" and f == "labyrinthus:red" then
+			d = 1
+		end
+		if b == "labyrinthus:grey_sand" and f ~= "labyrinthus:grey3" then
+			d = 1
+		end
+		if b == "labyrinthus:button11" or b == "labyrinthus:button12" then
+			d = 1
+		end
+		if b == "labyrinthus:round3" or b == "labyrinthus:round2" or b == "labyrinthus:round4" then
+			d = 1
+		end
+		if f == "labyrinthus:arrow3" and fg(x-1,y) ~= "labyrinthus:arrow3" and fg(x+1,y) ~= "labyrinthus:arrow3" and fg(x,y-1) ~= "labyrinthus:arrow3" and fg(x,y+1) ~= "labyrinthus:arrow3" then
+			d = 1
+		end
+		if b == "labyrinthus:red_cross" and f ~= "labyrinthus:red_pyramid" then
+			d = 1
+		end
+		if b == "labyrinthus:green_cross" and f ~= "labyrinthus:green_pyramid" then
+			d = 1
+		end
+		if b == "labyrinthus:blue_cross" and f ~= "labyrinthus:blue_pyramid" then
+			d = 1
+		end
+		if b == "labyrinthus:dirt_with_yellow_circle" and f ~= "labyrinthus:arrow5_yellow" then
+			d = 1
+		end
+		if b == "labyrinthus:dirt_with_red_circle" and f ~= "labyrinthus:arrow5_red" then
+			d = 1
+		end
+		if f == "labyrinthus:nyan1" then
+			d1 = d1+1
+		end
+		if f == "labyrinthus:nyan2" then
+			d2 = d2+1
+		end
+		if f == "labyrinthus:nyan3" then
+			d3 = d3+1
+		end
+		if f == "labyrinthus:nyan4" then
+			d4 = d4+1
+		end
+    end)
+    local d5
 	local cross_red = false
 	local cross_green = false
-	for i=10,29 do
-		for k=9,20 do
-			if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:cross_green" then
-				cross_green = true
-			elseif minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:cross_red" then
-				cross_red = true
-			end
+	local patterns = {
+		[1] = {{0, 1, 2}, {1, 0, 3}, {1, 1, 4}},
+		[2] = {{0, -1, 1}, {1, -1, 3}, {1, 0, 4}},
+		[3] = {{-1, 0, 1}, {-1, 1, 2}, {0, 1, 4}},
+		[4] = {{-1, -1, 1}, {-1, 0, 2}, {0, -1, 3}}
+	}
+
+	if d1 > 0 and d2 > 0 and d3 > 0 and d4 > 0 then
+		local lowest = math.min(d1, d2, d3, d4)
+		if d1 == lowest then
+			d5 = 1
+		elseif d2 == lowest then
+			d5 = 2
+		elseif d3 == lowest then
+			d5 = 3
+		else
+			d5 = 4
 		end
 	end
+
+    
+	each_cell(function(x, y)
+		local f = fg(x, y)
+    	local b = bg(x, y)
+		if d5 and f == "labyrinthus:nyan"..d5 then
+			for _, p in ipairs(patterns[d5]) do
+				if fg(x + p[1], y + p[2]) ~= "labyrinthus:nyan"..p[3] then
+					d = 1
+					break
+				end
+			end
+		end
+		if dd2 == dd3 and dd2 > 0 then
+			if b == "labyrinthus:arrow4_2" then
+				minetest.set_node({x=x, y=y, z=-76}, {name="labyrinthus:sand"})
+			end
+		end
+		if ddd == 1 then
+			if f == "labyrinthus:button2" then
+				local button = "labyrinthus:button2_1"
+				if b == "labyrinthus:dirt" then
+					button = "labyrinthus:button2_2"
+				end
+				minetest.set_node({x=x, y=y, z=-77}, {name="air"})
+				minetest.set_node({x=x, y=y, z=-76}, {name=button})
+			end
+		elseif ddd == 0 and f == "air" then
+			if b == "labyrinthus:button2_1" or b == "labyrinthus:button2_2" then
+				local ground = "labyrinthus:dirt"
+				if b == "labyrinthus:button2_1" then
+					ground = "labyrinthus:sand"
+				end
+				minetest.set_node({x=x, y=y, z=-77}, {name="labyrinthus:button2"})
+				minetest.set_node({x=x, y=y, z=-76}, {name=ground})
+			end
+		end
+		if ddd2 == 1 then
+			if f == "labyrinthus:button3" then
+				local button = "labyrinthus:button3_1"
+				if b == "labyrinthus:dirt" then
+					button = "labyrinthus:button3_2"
+				end
+				minetest.set_node({x=x, y=y, z=-77}, {name="air"})
+				minetest.set_node({x=x, y=y, z=-76}, {name=button})
+			end
+		elseif ddd2 == 0 and f == "air" then
+			if b == "labyrinthus:button3_1" or b == "labyrinthus:button3_2" then
+				local ground = "labyrinthus:dirt"
+				if b == "labyrinthus:button3_1" then
+					ground = "labyrinthus:sand"
+				end
+				minetest.set_node({x=x, y=y, z=-77}, {name="labyrinthus:button3"})
+				minetest.set_node({x=x, y=y, z=-76}, {name=ground})
+			end
+		end
+		local from = "water_eye2"
+		local to = "water_eye1"
+		if ddd3 == 1 then
+			from = "water_eye1"
+			to = "water_eye2"
+		end
+		local new, count = b:gsub("^labyrinthus:" .. from, "labyrinthus:" .. to, 1)
+		if count > 0 then
+			minetest.set_node({x=x, y=y, z=-76}, {name=new})
+		end
+		if b == "labyrinthus:cross_green" then
+			cross_green = true
+		elseif b == "labyrinthus:cross_red" then
+			cross_red = true
+		end
+	end)
 	if cross_red and cross_green then
 		d = 1
 	end
-    if dd == 2 then
-        for i=10,29 do
-            for k=9,20 do
-                if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button12" and minetest.get_node({x=i, y=k, z=-77}).name == "air" then
-                    minetest.set_node({x=i, y=k, z=-77}, {name="labyrinthus:button13"})
-                    minetest.set_node({x=i, y=k, z=-76}, {name="labyrinthus:sand"})
-                end
-            end
-        end
-    end
-    if d == 0 then
-        for i=10,29 do
-            for k=9,20 do
-                if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:rainbow" then
-                    minetest.set_node({x=i, y=k, z=-76}, {name="nyancat:nyancat_rainbow"})
-				elseif minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:rainbow3" then
-					minetest.set_node({x=i, y=k, z=-76}, {name="labyrinthus:rainbow2"})
-                end
-            end
-        end     
-    end
-    if d == 1 then
-        for i=10,29 do
-            for k=9,20 do
-                if minetest.get_node({x=i, y=k, z=-76}).name == "nyancat:nyancat_rainbow" then
-                    minetest.set_node({x=i, y=k, z=-76}, {name="labyrinthus:rainbow"})
-				elseif minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:rainbow2" then
-					minetest.set_node({x=i, y=k, z=-76}, {name="labyrinthus:rainbow3"})
-                end
-            end
-        end     
-    end
+
+	each_cell(function(x, y)
+		local b = bg(x, y)
+		local f = fg(x, y)
+		if dd == 2 and b == "labyrinthus:button12" and f == "air" then
+			minetest.set_node({x=x, y=y, z=-77}, {name="labyrinthus:button13"})
+			minetest.set_node({x=x, y=y, z=-76}, {name="labyrinthus:sand"})
+		end
+		if d == 0 then
+			if b == "labyrinthus:rainbow" then
+				minetest.set_node({x=x, y=y, z=-76}, {name="nyancat:nyancat_rainbow"})
+			elseif b == "labyrinthus:rainbow3" then
+				minetest.set_node({x=x, y=y, z=-76}, {name="labyrinthus:rainbow2"})
+			end
+		elseif d == 1 then
+			if b == "nyancat:nyancat_rainbow" then
+				minetest.set_node({x=x, y=y, z=-76}, {name="labyrinthus:rainbow"})
+			elseif b == "labyrinthus:rainbow2" then
+				minetest.set_node({x=x, y=y, z=-76}, {name="labyrinthus:rainbow3"})
+			end
+		end
+	end)
 	for _,player in ipairs(players) do
 		local player_inv = player:get_inventory()
 		local x = player_inv:get_stack("x", 1):get_count()
         local y = player_inv:get_stack("y", 1):get_count()
-		if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "nyancat:nyancat_rainbow" or minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:rainbow2" then
+		if bg(x+10,y+8) == "nyancat:nyancat_rainbow" or bg(x+10,y+8) == "labyrinthus:rainbow2" then
             minetest.set_node({x=x+10, y=y+8, z=-77}, {name="air"})
             player_inv:set_stack("x", 1, nil)
             player_inv:set_stack("y", 1, nil)
@@ -1227,13 +1164,11 @@ function update()
 		local y = player_inv:get_stack("y", 1):get_count()
 		if y ~= 0 then
 			for i=1,2 do
-				for j=10,29 do
-					for l=9,20 do
-						if minetest.get_node({x=j, y=l, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:nyancat2" then
-							minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						end
+				each_cell(function(x, y)
+					if fg(x,y) == "nyancat:nyancat" or fg(x,y) == "labyrinthus:nyancat2" then
+						minetest.set_node({x=x, y=y, z=-77}, {name="air"})
 					end
-				end
+				end)
 				if fire > 0 then
 					minetest.set_node({x=10+x, y=y+8, z=-77}, {name="labyrinthus:nyancat2"})
 				else
@@ -1644,7 +1579,142 @@ register_wires = function()
 		if (nid_inc(nid) == false) then return end
 	end
 end
+
 register_wires()
+
+local function move_pyramids(name, dir)
+    local d, list = DIRS[dir], {}
+    local px, py
+    each_cell(function(x, y)
+        if fg(x, y) == L..name then
+            table.insert(list, {x, y})
+        elseif fg(x, y) == "nyancat:nyancat" or fg(x, y) == "labyrinthus:nyancat2" then
+            px, py = x, y
+        end
+    end)
+    table.sort(list, function(a, b)
+        return a[1]*d.dx + a[2]*d.dy
+             > b[1]*d.dx + b[2]*d.dy
+    end)
+    for _, p in ipairs(list) do
+        local x, y = p[1], p[2]
+        local nx, ny = x+d.dx, y+d.dy
+        local pushed = px and x == px+d.dx and y == py+d.dy
+        if not pushed and Dirt_Move3(nx, ny, dir, nil) then
+            set_fg(x, y, "air")
+            set_fg(nx, ny, L..name)
+        end
+    end
+end
+
+local function check_remember(name, dir1)
+	local n = tonumber(name:match("%d"))
+	local c = 0
+	each_cell(function(x,y)
+		local i = tonumber(fg(x,y):match("remember(%d)_on$"))
+		if i and i < n then c = c+1 end
+	end)
+	if c == n-1 then return end
+	minetest.after(1, function()
+        each_cell(function(x,y)
+            local i = fg(x,y):match("remember(%d)_on$")
+            if i then
+                set_fg(x,y,L.."remember"..i.."_off")
+            end
+        end)
+    end)
+end
+
+local RED   = {fg="red2",   bg="sand"}
+local GREEN = {fg="green2", bg="sand"}
+local BLUE  = {fg="blue2",  bg="sand"}
+
+local PUSH = {
+	["stone"] 					= {ignore = true},
+	["leaves"] 					= {ignore = true},
+	["button2"] 				= {ignore = true},
+	["button3"] 				= {ignore = true},
+	["cobble"] 					= {ignore = true},
+	["0"] 						= {ignore = true},
+	["button13"] 				= {ignore = true},
+	["yellow_block"] 			= {ignore = true},
+	["red_with_no_yellow"] 		= {ignore = true},
+	["stone_with_white"] 		= {ignore = true},
+	["stone_with_no_white2"] 	= {ignore = true},
+	["remember1_on"] 			= {ignore = true},
+	["remember2_on"] 			= {ignore = true},
+	["remember3_on"]			= {ignore = true},
+	["remember4_on"] 			= {ignore = true},
+	["remember5_on"] 			= {ignore = true},
+	["remember5_temp"] 			= {ignore = true},
+	["backward_arrow"] 			= {ignore = true},
+	["wood2"] 					= {to = "wood2"}, 
+	["remember1_off"] 			= {to = "remember1_on"}, 
+	["meselamp2"] 				= {to = "meselamp2"},
+	["bow_right"] 				= {to = "bow_right"}, 
+	["bow_left"] 				= {to = "bow_left"}, 
+	["bow_down"] 				= {to = "bow_down"},
+	["bow_up"] 					= {to = "bow_up"}, 
+	["stone_with_no_white1"] 	= {to = "stone_with_no_white1"}, 
+	["nyan1"] 					= {to = "nyan1"},
+	["nyan2"] 					= {to = "nyan2"}, 
+	["nyan3"] 					= {to = "nyan3"}, 
+	["nyan4"] 					= {to = "nyan4"}, 
+	["eye2"] 					= {to = "glass"},
+	["glass"] 					= {to = "glass"}, 
+	["tnt"] 					= {to = "tnt"}, 
+	["4"] 						= {to = "3"}, 
+	["3"] 						= {to = "2"}, 
+	["2"] 						= {to = "1"}, 
+	["1"] 						= {to = "0"},
+	["red"] 					= {to = "blue"}, 
+	["blue"] 					= {to = "yellow"}, 
+	["yellow"] 					= {to = "red"}, 
+	["grey1"] 					= {to = "grey3"},
+	["grey2"] 					= {to = "grey1"}, 
+	["grey3"] 					= {to = "grey2"}, 
+	["2red"] 					= {to = "2blue"}, 
+	["2blue"] 					= {to = "2yellow"},
+	["2yellow"] 				= {to = "2red"},
+	["junglewood"] 				= {block="wood", ground={water={bg="water_wood"}}},
+	["water_ball"] 				= {block="wood", ground={water={}}},
+	["transport_stone"] 		= {ground={gate_arrows={fg="transport_stone_gate_arrows"}}},
+	["red2"]   					= {block="red",   ground={red1={},   red_col=RED, green_col=GREEN, blue_col=BLUE}},
+	["green2"] 					= {block="green", ground={green1={}, red_col=RED, green_col=GREEN, blue_col=BLUE}},
+	["blue2"]  					= {block="blue",  ground={blue1={},  red_col=RED, green_col=GREEN, blue_col=BLUE}},
+	["red_pyramid"]   			= {after=move_pyramids},
+	["green_pyramid"] 			= {after=move_pyramids},
+	["blue_pyramid"]  			= {after=move_pyramids},
+	["remember2_off"] 			= {to="remember2_on", after=check_remember},
+	["remember3_off"] 			= {to="remember3_on", after=check_remember},
+	["remember4_off"] 			= {to="remember4_on", after=check_remember},
+	["remember5_off"] 			= {to="remember5_on", after=check_remember},
+}
+
+local COLLECT = {
+    ["purple"]  				= {slot="p",  bg="sand"},
+    ["cyan"]    				= {slot="c",  bg="sand"},
+    ["yellow2"] 				= {slot="ye", bg="sand"},
+    ["red3"]    				= {slot="re", bg="sand"},
+    ["white"]   				= {slot="w",  bg="sand"},
+    ["green"]   				= {slot="g",  bg="sand"},
+    ["purple_dirt"] 			= {slot="p",  bg="dirt", dirt=true},
+    ["green_dirt"]  			= {slot="g",  bg="dirt", dirt=true},
+    ["cyan_dirt"]   			= {slot="c",  bg="dirt", dirt=true},
+    ["red_dirt"]    			= {slot="re", bg="dirt", dirt=true},
+    ["yellow_dirt"] 			= {slot="ye", bg="dirt", dirt=true},
+    ["water_eye1_with_yellow"] 	= {slot="ye", bg="water_eye1"},
+    ["water_eye2_with_yellow"] 	= {slot="ye", bg="water_eye2"},
+    ["water_eye1_with_green"]  	= {slot="g",  bg="water_eye1"},
+    ["water_eye2_with_green"]  	= {slot="g",  bg="water_eye2"},
+    ["water_eye1_with_cyan"]   	= {slot="c",  bg="water_eye1"},
+    ["water_eye2_with_cyan"]   	= {slot="c",  bg="water_eye2"},
+    ["blue_cross_with_yellow"] 	= {slot="ye", bg="blue_cross"},
+    ["arrow_path_with_green"]  	= {slot="g",  bg="arrow_path"},
+    ["water_wood_with_green"]  	= {slot="g",  bg="water_wood"},
+    ["water_wood_with_red"]    	= {slot="re", bg="water_wood"},
+}
+
 
 function one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,node,set_node,donetp2,mode)
 	local player_inv = player:get_inventory()
@@ -1685,91 +1755,61 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 	local tp3 = false
 	local donetp2 = 0
 	local no_wire = false
-	if minetest.get_node(e1m3).name == "labyrinthus:tp3" and minetest.get_node(e2m3).name == "air" then
+	local wood_moved = false
+
+
+
+	e1m3_name = minetest.get_node(e1m3).name
+	e2m3_name = minetest.get_node(e2m3).name
+	e1m1_name = minetest.get_node(e1m1).name
+
+
+	if e1m3_name == "labyrinthus:tp3" and e2m3_name == "air" then
 		tp3 = true
 	end
-	if minetest.get_node(e1m1).name == "labyrinthus:button11" then
+	if e1m1_name == "labyrinthus:button11" then
         minetest.set_node(e1m1, {name="labyrinthus:button12"})
-    end
-    if minetest.get_node(e1m1).name == "labyrinthus:ice3" and trfire == true then
+    elseif e1m1_name == "labyrinthus:ice3" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:water"})
-    end
-	if minetest.get_node(e1m1).name == "labyrinthus:ice_with_green" and trfire == true then
+	elseif e1m1_name == "labyrinthus:ice_with_green" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:water"})
-    end
-	if minetest.get_node(e1m1).name == "labyrinthus:ice_with_white" and trfire == true then
+    elseif e1m1_name == "labyrinthus:ice_with_white" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:water"})
-    end
-	if minetest.get_node(e1m1).name == "labyrinthus:ice_with_yellow" and trfire == true then
+	elseif e1m1_name == "labyrinthus:ice_with_yellow" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:water"})
-    end
-    if minetest.get_node(e1m1).name == "labyrinthus:ice2" and trfire == true then
+    elseif e1m1_name == "labyrinthus:ice2" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:ice3"})
-    end
-    if minetest.get_node(e1m1).name == "labyrinthus:ice1" and trfire == true then
+	elseif e1m1_name == "labyrinthus:ice1" and trfire == true then
         minetest.set_node(e1m1, {name="labyrinthus:ice2"})
-    end
-	local wood_moved = false
-	if minetest.get_node(e1m1).name == "labyrinthus:wood" then
+	elseif e1m1_name == "labyrinthus:wood" then
 		local x = player_inv:get_stack("x", 1):get_count()
         local y = player_inv:get_stack("y", 1):get_count()
 		minetest.set_node(e2m1, {name="air"})
 		if dir1 == "up" then
-			minetest.set_node(e1m1, {name="labyrinthus:water"})
-			local ad = 9
-			local ex = 0
-			while ex == 0 do
-				if minetest.get_node({x=x+10, y=y+ad, z=-76}).name == "labyrinthus:water"  and minetest.get_node({x=x+10, y=y+ad, z=-77}).name == "air" then
-					ad = ad+1
-					wood_moved = true
-				else
-					ex = 1
-				end
-			end
-			minetest.set_node({x=x+10, y=y+ad-1, z=-76}, {name="labyrinthus:wood"})
-			player_inv:set_stack("y", 1, "labyrinthus:dirt "..(y+ad-9))
+			dx, dy, ad = 0, 1, 1
 		elseif dir1 == "down" then
-			minetest.set_node(e1m1, {name="labyrinthus:water"})
-			local ad = 7
-			local ex = 0
-			while ex == 0 do
-				if minetest.get_node({x=x+10, y=y+ad, z=-76}).name == "labyrinthus:water" and minetest.get_node({x=x+10, y=y+ad, z=-77}).name == "air" then
-					ad = ad-1
-					wood_moved = true
-				else
-					ex = 1
-				end
-			end
-			minetest.set_node({x=x+10, y=y+ad+1, z=-76}, {name="labyrinthus:wood"})
-			player_inv:set_stack("y", 1, "labyrinthus:dirt "..(y+ad-7))
+			dx, dy, ad = 0, -1, 1
 		elseif dir1 == "right" then
-			minetest.set_node(e1m1, {name="labyrinthus:water"})
-			local ad = 11
-			local ex = 0
-			while ex == 0 do
-				if minetest.get_node({x=x+ad, y=y+8, z=-76}).name == "labyrinthus:water" and minetest.get_node({x=x+ad, y=y+8, z=-77}).name == "air" then
-					ad = ad+1
-					wood_moved = true
-				else
-					ex = 1
-				end
-			end
-			minetest.set_node({x=x+ad-1, y=y+8, z=-76}, {name="labyrinthus:wood"})
-			player_inv:set_stack("x", 1, "labyrinthus:dirt "..(x+ad-11))
+			dx, dy, ad = 1, 0, 1
 		elseif dir1 == "left" then
-			minetest.set_node(e1m1, {name="labyrinthus:water"})
-			local ad = 9
-			local ex = 0
-			while ex == 0 do
-				if minetest.get_node({x=x+ad, y=y+8, z=-76}).name == "labyrinthus:water" and minetest.get_node({x=x+ad, y=y+8, z=-77}).name == "air" then
-					ad = ad-1
-					wood_moved = true
-				else
-					ex = 1
-				end
+			dx, dy, ad = -1, 0, 1
+		end
+		if dx then
+			minetest.set_node(e1m1, {name = "labyrinthus:water"})
+			local nx = x + 10 + dx
+			local ny = y + 8 + dy
+			while bg(nx,ny) == "labyrinthus:water" and fg(nx,ny) == "air" do
+				nx = nx + dx
+				ny = ny + dy
+				ad = ad + 1
+				wood_moved = true
 			end
-			minetest.set_node({x=x+ad+1, y=y+8, z=-76}, {name="labyrinthus:wood"})
-			player_inv:set_stack("x", 1, "labyrinthus:dirt "..(x+ad-9))
+			minetest.set_node({x = nx - dx, y = ny - dy, z = -76}, {name = "labyrinthus:wood"})
+			if dx ~= 0 then
+				player_inv:set_stack("x", 1, "labyrinthus:dirt "..(x + dx * (ad-1)))
+			else
+				player_inv:set_stack("y", 1, "labyrinthus:dirt "..(y + dy * (ad-1)))
+			end
 		end
 		local x = player_inv:get_stack("x", 1):get_count()
         local y = player_inv:get_stack("y", 1):get_count()
@@ -1779,24 +1819,29 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 	local x = player_inv:get_stack("x", 1):get_count()
     local y = player_inv:get_stack("y", 1):get_count()
 	local anotherstep = 0
-    if minetest.get_node(e1m2).name == "labyrinthus:water" then
-	elseif minetest.get_node(e1m2).name == "labyrinthus:arrow4_2" then
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_stone" then
-	elseif minetest.get_node(e1m2).name == "labyrinthus:sand_for_green" then
+	local node_moved = false
+
+
+	e1m2_name = minetest.get_node(e1m2).name
+	e2m2_name = minetest.get_node(e2m2).name
+    if e1m2_name == "labyrinthus:water" then
+	elseif e1m2_name == "labyrinthus:arrow4_2" then
+	elseif e1m2_name == "labyrinthus:water_stone" then
+	elseif e1m2_name == "labyrinthus:sand_for_green" then
 		if dir1 == "up" then
 			player_inv:set_stack("g", 1, nil)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:sand_for_green_dirt" then
+	elseif e1m2_name == "labyrinthus:sand_for_green_dirt" then
 		if dir1 == "up" and Dirt_Move2(e1m1,overdirt) then
 			player_inv:set_stack("g", 1, nil)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:wood_for_yellow" then
+	elseif e1m2_name == "labyrinthus:wood_for_yellow" then
 		if dir1 == "right" then
 			player_inv:set_stack("ye", 1, nil)
 			local is_yellow = 0
 			for j=10,29 do
 				for l=9,20 do
-					if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:yellow2" or minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:yellow_dirt" or minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:yellow_red" then
+					if bg(j,l) == "labyrinthus:yellow2" or bg(j,l) == "labyrinthus:yellow_dirt" or fg(j,l) == "labyrinthus:yellow_red" then
 						is_yellow = 1
 					end
 				end
@@ -1805,7 +1850,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 				minetest.set_node(e1m2, {name="labyrinthus:wood"})
 			end
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:bow" then
+	elseif e1m2_name == "labyrinthus:bow" then
 		local bow_shot = 0
 		local cyan = player_inv:get_stack("c", 1):get_count()
 		if cyan > 0 then
@@ -1860,109 +1905,22 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 				minetest.chat_send_all("Oh no! Nyan Cat shot in a circle with the bow.")
 			end
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:rainbow2" and dir1 ~= "up" then
-	elseif minetest.get_node(e1m2).name == "labyrinthus:rainbow3" and dir1 ~= "up" then
-    elseif minetest.get_node(e1m2).name == "labyrinthus:key2" then
+	elseif e1m2_name == "labyrinthus:rainbow2" and dir1 ~= "up" then
+	elseif e1m2_name == "labyrinthus:rainbow3" and dir1 ~= "up" then
+    elseif e1m2_name == "labyrinthus:key2" then
         player_inv:set_stack("k", 1, "labyrinthus:dirt "..(key+1))
         one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:purple" then
-		local purple = player_inv:get_stack("p", 1):get_count()
-        player_inv:set_stack("p", 1, "labyrinthus:dirt "..(purple+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:cyan" then
-		local cyan = player_inv:get_stack("c", 1):get_count()
-        player_inv:set_stack("c", 1, "labyrinthus:dirt "..(cyan+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:yellow2" then
-		local yellow = player_inv:get_stack("ye", 1):get_count()
-        player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(yellow+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye1_with_yellow" then
-		local yellow = player_inv:get_stack("ye", 1):get_count()
-        player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(yellow+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye1",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye2_with_yellow" then
-		local yellow = player_inv:get_stack("ye", 1):get_count()
-        player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(yellow+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye2",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye1_with_green" then
-		local green = player_inv:get_stack("g", 1):get_count()
-        player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye1",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye2_with_green" then
-		local green = player_inv:get_stack("g", 1):get_count()
-        player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye2",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye1_with_cyan" then
-		local cyan = player_inv:get_stack("c", 1):get_count()
-        player_inv:set_stack("c", 1, "labyrinthus:dirt "..(cyan+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye1",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_eye2_with_yellow" then
-		local cyan = player_inv:get_stack("c", 1):get_count()
-        player_inv:set_stack("c", 1, "labyrinthus:dirt "..(cyan+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_eye2",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:blue_cross_with_yellow" then
-		local cyan = player_inv:get_stack("ye", 1):get_count()
-        player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(cyan+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:blue_cross",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:red3" then
-		local red = player_inv:get_stack("re", 1):get_count()
-        player_inv:set_stack("re", 1, "labyrinthus:dirt "..(red+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:white" then
-		local white = player_inv:get_stack("w", 1):get_count()
-        player_inv:set_stack("w", 1, "labyrinthus:dirt "..(white+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:green" then
-		local green = player_inv:get_stack("g", 1):get_count()
-        player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:arrow_path_with_green" then
-		local green = player_inv:get_stack("g", 1):get_count()
-        player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:arrow_path",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_wood_with_green" then
-		local green = player_inv:get_stack("g", 1):get_count()
-        player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-        one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_wood",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:water_wood_with_red" then
-		local red = player_inv:get_stack("re", 1):get_count()
-        player_inv:set_stack("re", 1, "labyrinthus:dirt "..(red+1))
-		one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:water_wood",true,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:purple_dirt" then
-		if Dirt_Move2(e1m1,overdirt) then
-			local purple = player_inv:get_stack("p", 1):get_count()
-			player_inv:set_stack("p", 1, "labyrinthus:dirt "..(purple+1))
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:dirt",true,donetp2,1)
+	elseif COLLECT[e1m2_name:sub(#L+1)] then
+		local p = COLLECT[e1m2_name:sub(#L+1)]
+		if not p.dirt or Dirt_Move2(e1m1,overdirt) then
+			local count = player_inv:get_stack(p.slot,1):get_count()
+			player_inv:set_stack(p.slot,1,"labyrinthus:dirt "..(count+1))
+			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,L..p.bg,true,donetp2,1)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:green_dirt" then
-		if Dirt_Move2(e1m1,overdirt) then
-			local green = player_inv:get_stack("g", 1):get_count()
-			player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:dirt",true,donetp2,1)
-		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:cyan_dirt" then
-		if Dirt_Move2(e1m1,overdirt) then
-			local cyan = player_inv:get_stack("c", 1):get_count()
-			player_inv:set_stack("c", 1, "labyrinthus:dirt "..(cyan+1))
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:dirt",true,donetp2,1)
-		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:red_dirt" then
-		if Dirt_Move2(e1m1,overdirt) then
-			local red = player_inv:get_stack("re", 1):get_count()
-			player_inv:set_stack("re", 1, "labyrinthus:dirt "..(red+1))
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:dirt",true,donetp2,1)
-		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:yellow_dirt" then
-		if Dirt_Move2(e1m1,overdirt) then
-			local yellow = player_inv:get_stack("ye", 1):get_count()
-			player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(yellow+1))
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:dirt",true,donetp2,1)
-		end
-    elseif minetest.get_node(e1m2).name == "labyrinthus:bones" then
+    elseif e1m2_name == "labyrinthus:bones" then
         player_inv:set_stack("b", 1, "labyrinthus:dirt")
         one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:cross_switch" then
+	elseif e1m2_name == "labyrinthus:cross_switch" then
         local wire = player_inv:get_stack("wire", 1):get_count()
 		if wire == 0 then
 			player_inv:set_stack("wire", 1, "labyrinthus:dirt")
@@ -1972,11 +1930,11 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			player_inv:set_stack("wire", 1, "")
 			for j=10,29 do
 				for l=9,20 do
-					if minetest.get_node({x=j, y=l, z=-77}).name:match('%f[%a]labyrinthus:wire%f[%A]') ~= nil or minetest.get_node({x=j, y=l, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:nyancat2" then
+					if fg(j,l):match('%f[%a]labyrinthus:wire%f[%A]') ~= nil or fg(j,l) == "nyancat:nyancat" or fg(j,l) == "labyrinthus:nyancat2" then
 						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						if minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:cross_green" then
+						if bg(j,l) == "labyrinthus:cross_green" then
 							minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:cross_red"})
-						elseif minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:cross_red" then
+						elseif bg(j,l) == "labyrinthus:cross_red" then
 							minetest.set_node({x=j, y=l, z=-76}, {name="labyrinthus:cross_green"})
 						end
 					end
@@ -1984,187 +1942,37 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			end
 		end
         one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
-    elseif minetest.get_node(e1m2).name == "labyrinthus:ball1" then
+    elseif e1m2_name == "labyrinthus:ball1" then
 		local s = player_inv:get_stack("s", 1):get_count()
         if s == 0 then
             minetest.set_node(e1m2, {name="labyrinthus:sand"})
             player_inv:set_stack("s", 1, "labyrinthus:dirt")
         end
         one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
-	elseif minetest.get_node(e1m2).name == "labyrinthus:ball3" then
+	elseif e1m2_name == "labyrinthus:ball3" then
 		local ss = player_inv:get_stack("ss", 1):get_count()
         if ss == 0 then
             player_inv:set_stack("ss", 1, "labyrinthus:dirt")
         end
         one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"labyrinthus:sand",true,donetp2,1)
-    elseif minetest.get_node(e2m2).name == "labyrinthus:stone" or minetest.get_node(e2m2).name == "labyrinthus:leaves" or minetest.get_node(e2m2).name == "labyrinthus:button2" or minetest.get_node(e2m2).name == "labyrinthus:button3" or minetest.get_node(e2m2).name == "labyrinthus:cobble" or minetest.get_node(e2m2).name == "labyrinthus:0" or minetest.get_node(e2m2).name == "labyrinthus:button13" or minetest.get_node(e2m2).name == "labyrinthus:yellow_block" or minetest.get_node(e2m2).name == "labyrinthus:red_with_no_yellow" or minetest.get_node(e2m2).name == "labyrinthus:stone_with_white" or minetest.get_node(e2m2).name == "labyrinthus:stone_with_no_white2" then
-    elseif minetest.get_node(e2m2).name == "labyrinthus:remember1_on" or minetest.get_node(e2m2).name == "labyrinthus:remember2_on" or minetest.get_node(e2m2).name == "labyrinthus:remember3_on" or minetest.get_node(e2m2).name == "labyrinthus:remember4_on" or minetest.get_node(e2m2).name == "labyrinthus:remember5_on" or minetest.get_node(e2m2).name == "labyrinthus:remember5_temp" then
-	elseif minetest.get_node(e2m2).name:match('%f[%a]labyrinthus:wire%f[%A]') ~= nil or minetest.get_node(e2m2).name == "labyrinthus:backward_arrow" then
-	elseif minetest.get_node(e2m2).name == "labyrinthus:junglewood" then
-		if Dirt_Move(e1m1,e1m2,e1m3,"wood") then
-        	if minetest.get_node(e1m3).name == "labyrinthus:water" then
-                minetest.set_node(e1m3, {name="labyrinthus:water_wood"})
-            else
-                minetest.set_node(e2m3, {name="labyrinthus:junglewood"})
-            end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-		end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:wood2" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:wood2"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-		end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:water_ball" then
-		if Dirt_Move(e1m1,e1m2,e1m3,"wood") then
-			if minetest.get_node(e1m3).name == "labyrinthus:water" then
-            else
-                minetest.set_node(e2m3, {name="labyrinthus:water_ball"})
-            end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:remember1_off" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:remember1_on"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:remember2_off" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:remember2_on"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-			minetest.after(1, function(e2m3) 
-				local re = 0
-				for j=10,29 do
-					for l=9,20 do
-						if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-							re = 1
-						end
-					end
-				end
-				if re == 0 then
-					for j=10,29 do
-						for l=9,20 do
-							if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember2_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember3_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember3_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember4_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember4_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember5_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember5_off"})
-							end
-						end
-					end
-				end
-			end, e2m3)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:remember3_off" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:remember3_on"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-			minetest.after(1, function(e2m3) 
-				local re = 0
-				for j=10,29 do
-					for l=9,20 do
-						if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-							re = re+1
-						elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-							re = re+1
-						end
-					end
-				end
-				if re ~= 2 then
-					for j=10,29 do
-						for l=9,20 do
-							if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember1_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember3_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember3_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember4_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember4_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember5_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember5_off"})
-							end
-						end
-					end
-				end
-			end, e2m3)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:remember4_off" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:remember4_on"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-			minetest.after(1, function(e2m3) 
-				local re = 0
-				for j=10,29 do
-					for l=9,20 do
-						if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-							re = re+1
-						elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-							re = re+1
-						elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember3_on" then
-							re = re+1
-						end
-					end
-				end
-				if re ~= 3 then
-					for j=10,29 do
-						for l=9,20 do
-							if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember1_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember2_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember4_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember4_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember5_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember5_off"})
-							end
-						end
-					end
-				end
-			end, e2m3)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:remember5_off" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			local re = 0
-			for j=10,29 do
-				for l=9,20 do
-					if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-						re = re+1
-					elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-						re = re+1
-					elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember3_on" then
-						re = re+1
-					elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember4_on" then
-						re = re+1
-					end
-				end
-			end
-			if re == 4 then
-				minetest.set_node(e2m3, {name="labyrinthus:remember5_on"})
-			else
-				minetest.set_node(e2m3, {name="labyrinthus:remember5_temp"})
-				minetest.after(1, function(e2m3) 
-					for j=10,29 do
-						for l=9,20 do
-							if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember1_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember1_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember2_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember2_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember3_on" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember3_off"})
-							elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:remember5_temp" then
-								minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:remember5_off"})
-							end
-						end
-					end
-				end, e2m3)
-			end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:gate" then
+	elseif e1m2_name == "labyrinthus:gate" then
 		one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		anotherstep = 1
-	elseif minetest.get_node(e2m2).name == "labyrinthus:stone_for_white" then
+    elseif e2m2_name:match('%f[%a]labyrinthus:wire%f[%A]') ~= nil then
+	elseif PUSH[e2m2_name:sub(#L+1)] then
+		local name = e2m2_name:sub(#L+1)
+		local p = PUSH[name]
+		if not p.ignore and Dirt_Move(e1m1,e1m2,e1m3,p.block) then
+			local ground = minetest.get_node(e1m3).name:sub(#L+1)
+			local new = p.ground and p.ground[ground] or {fg=p.to or name}
+			if p.before then p.before(name, dir1) end
+			if new.fg then minetest.set_node(e2m3, {name=L..new.fg}) end
+			if new.bg then minetest.set_node(e1m3, {name=L..new.bg}) end
+			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
+			node_moved = true
+			if p.after then p.after(name, dir1) end
+		end
+	elseif e2m2_name == "labyrinthus:stone_for_white" then
 		local white = player_inv:get_stack("w", 1):get_count()
 		if white > 0 and not Dirt_Move2(e1m1,overdirt) then
             player_inv:set_stack("w", 1, "labyrinthus:dirt "..(white-1))
@@ -2172,7 +1980,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			local sw = 0
 			for j=10,29 do
                 for l=9,20 do
-                    if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:stone_for_white" then
+                    if fg(j,l) == "labyrinthus:stone_for_white" then
 						sw = 1
 					end
 				end
@@ -2180,14 +1988,14 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			if sw == 0 then
 				for j=10,29 do
 					for l=9,20 do
-						if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:stone_with_white" then
+						if fg(j,l) == "labyrinthus:stone_with_white" then
 							minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 						end
 					end
 				end
 			end
 		end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:diamondblock" then
+    elseif e2m2_name == "labyrinthus:diamondblock" then
         if Dirt_Move(e1m1,e1m2,e1m3,nil) then
 			minetest.set_node(e2m2, {name="air"})
             minetest.set_node(e2m3, {name="labyrinthus:diamondblock"})
@@ -2208,100 +2016,9 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
                 minetest.set_node({x=e2m3.x, y=e2m3.y-1, z=-77}, {name="air"})
             end  
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
+			node_moved = true
         end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:meselamp2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:meselamp2"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:red_pyramid" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then 
-			local red_pyramid = {}
-			for j=10,29 do
-				for l=9,20 do
-					if dir1 == "right" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:red_pyramid" and Dirt_Move3(j+1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(red_pyramid, {x=j+1, y=l, z=-77})
-					elseif dir1 == "left" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:red_pyramid" and Dirt_Move3(j-1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(red_pyramid, {x=j-1, y=l, z=-77})
-					elseif dir1 == "up" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:red_pyramid" and Dirt_Move3(j,l+1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(red_pyramid, {x=j, y=l+1, z=-77})
-					elseif dir1 == "down" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:red_pyramid" and Dirt_Move3(j,l-1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(red_pyramid, {x=j, y=l-1, z=-77})
-					end
-				end
-			end
-			for k, v in pairs(red_pyramid) do
-				minetest.set_node(v, {name="labyrinthus:red_pyramid"})
-			end
-			minetest.set_node(e2m3, {name="labyrinthus:red_pyramid"})
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:green_pyramid" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then 
-			local green_pyramid = {}
-			for j=10,29 do
-				for l=9,20 do
-					if dir1 == "right" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:green_pyramid" and Dirt_Move3(j+1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(green_pyramid, {x=j+1, y=l, z=-77})
-					elseif dir1 == "left" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:green_pyramid" and Dirt_Move3(j-1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(green_pyramid, {x=j-1, y=l, z=-77})
-					elseif dir1 == "up" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:green_pyramid" and Dirt_Move3(j,l+1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(green_pyramid, {x=j, y=l+1, z=-77})
-					elseif dir1 == "down" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:green_pyramid" and Dirt_Move3(j,l-1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(green_pyramid, {x=j, y=l-1, z=-77})
-					end
-				end
-			end
-			for k, v in pairs(green_pyramid) do
-				minetest.set_node(v, {name="labyrinthus:green_pyramid"})
-			end
-			minetest.set_node(e2m3, {name="labyrinthus:green_pyramid"})
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:blue_pyramid" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			local blue_pyramid = {}
-			for j=10,29 do
-				for l=9,20 do
-					if dir1 == "right" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:blue_pyramid" and Dirt_Move3(j+1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(blue_pyramid, {x=j+1, y=l, z=-77})
-					elseif dir1 == "left" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:blue_pyramid" and Dirt_Move3(j-1,l,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(blue_pyramid, {x=j-1, y=l, z=-77})
-					elseif dir1 == "up" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:blue_pyramid" and Dirt_Move3(j,l+1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(blue_pyramid, {x=j, y=l+1, z=-77})
-					elseif dir1 == "down" and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:blue_pyramid" and Dirt_Move3(j,l-1,dir1,nil) then
-						minetest.set_node({x=j, y=l, z=-77}, {name="air"})
-						table.insert(blue_pyramid, {x=j, y=l-1, z=-77})
-					end
-				end
-			end
-			for k, v in pairs(blue_pyramid) do
-				minetest.set_node(v, {name="labyrinthus:blue_pyramid"})
-			end
-			minetest.set_node(e2m3, {name="labyrinthus:blue_pyramid"})
-			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:transport_stone" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			if minetest.get_node(e1m3).name == "labyrinthus:gate_arrows" then
-                minetest.set_node(e2m3, {name="labyrinthus:transport_stone_gate_arrows"})
-			else
-				minetest.set_node(e2m3, {name="labyrinthus:transport_stone"})
-			end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:transport_stone_gate_arrows" then
+	elseif e2m2_name == "labyrinthus:transport_stone_gate_arrows" then
         if Is_Node(e1m3.x,e1m3.y,nil) then
 			if minetest.get_node(e1m3).name == "labyrinthus:empty_gate_purple" then
                 minetest.set_node(e1m3, {name="labyrinthus:gate"})
@@ -2309,8 +2026,9 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 				minetest.set_node(e2m3, {name="labyrinthus:transport_stone_gate_arrows"})
 			end
             one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
+			node_moved = true
         end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:arrow4" then
+	elseif e2m2_name == "labyrinthus:arrow4" then
 		minetest.set_node(e2m2, {name="air"})
 		local d = 0
 		local dd = 0
@@ -2363,7 +2081,8 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 				player_inv:set_stack(ko, 1, "labyrinthus:dirt "..koad)
 			end
 		end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:arrow5_yellow" then
+		node_moved = true
+	elseif e2m2_name == "labyrinthus:arrow5_yellow" then
 		local d = 0
 		local dir_x = 0
 		local dir_y = 0
@@ -2394,7 +2113,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			bow_y = bow_y+dir_y
 			bow_x = bow_x+dir_x
 		end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:arrow5_red" then
+	elseif e2m2_name == "labyrinthus:arrow5_red" then
 		local d = 0
 		local dir_x = 0
 		local dir_y = 0
@@ -2425,10 +2144,11 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			bow_y = bow_y+dir_y
 			bow_x = bow_x+dir_x
 		end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:arrow3" then
+    elseif e2m2_name == "labyrinthus:arrow3" then
         if Dirt_Move(e1m1,e1m2,e1m3,nil) then
             minetest.set_node(e2m3, {name="labyrinthus:arrow3"})
             one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
+			node_moved = true
             update()
             if minetest.get_node(e1m1).name == "labyrinthus:boom" then
                 minetest.set_node(e1m1, {name="labyrinthus:sand"})
@@ -2436,7 +2156,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
                 local y = player_inv:get_stack("y", 1):get_count()
                 for j=10,29 do
                     for l=9,20 do
-                        if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:tnt" then
+                        if fg(j,l) == "labyrinthus:tnt" then
                             minetest.set_node({x=j, y=l, z=-77}, {name="air"})
                             if minetest.get_node({x=j-1, y=l, z=-77}).name == "labyrinthus:cobble" then
                                 minetest.set_node({x=j-1, y=l, z=-77}, {name="air"})
@@ -2484,232 +2204,56 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
                 end
             end
         end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:bow_right" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:bow_right"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:bow_left" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:bow_left"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:bow_down" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:bow_down"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:bow_up" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:bow_up"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:stone_with_no_white1" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:stone_with_no_white1"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:stone_with_white2" then
+	elseif e2m2_name == "labyrinthus:stone_with_white2" then
 		minetest.set_node(e2m2, {name="labyrinthus:stone_with_no_white2"})
 		local white = player_inv:get_stack("w", 1):get_count()
 		player_inv:set_stack("w", 1, "labyrinthus:dirt "..(white+1))
-    elseif minetest.get_node(e2m2).name == "labyrinthus:nyan1" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:nyan1"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:nyan2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:nyan2"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:nyan3" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:nyan3"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:nyan4" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:nyan4"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:eye2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:glass"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:glass" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:glass"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:tnt" then
-		if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-			minetest.set_node(e2m3, {name="labyrinthus:tnt"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:4" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:3"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:3" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:2"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:1"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:1" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:0"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:red" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:blue"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:blue" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:yellow"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:yellow" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:red"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:grey1" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:grey3"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:grey2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:grey1"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:grey3" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:grey2"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:2red" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:2blue"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:2blue" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:2yellow"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:2yellow" then
-        if Dirt_Move(e1m1,e1m2,e1m3,nil) then
-            minetest.set_node(e2m3, {name="labyrinthus:2red"})
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:red2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,"red") then
-            if minetest.get_node(e1m3).name == "labyrinthus:red1" then
-            elseif minetest.get_node(e1m3).name == "labyrinthus:green_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:green2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:blue_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:blue2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:red_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:red2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            else
-                minetest.set_node(e2m3, {name="labyrinthus:red2"})
-            end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:green2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,"green") then
-            if minetest.get_node(e1m3).name == "labyrinthus:green1" then
-            elseif minetest.get_node(e1m3).name == "labyrinthus:green_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:green2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:blue_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:blue2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:red_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:red2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            else
-                minetest.set_node(e2m3, {name="labyrinthus:green2"})
-            end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:blue2" then
-        if Dirt_Move(e1m1,e1m2,e1m3,"blue") then
-            if minetest.get_node(e1m3).name == "labyrinthus:blue1" then
-            elseif minetest.get_node(e1m3).name == "labyrinthus:green_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:green2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:blue_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:blue2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            elseif minetest.get_node(e1m3).name == "labyrinthus:red_col" then
-                minetest.set_node(e2m3, {name="labyrinthus:red2"})
-                minetest.set_node(e1m3, {name="labyrinthus:sand"})
-            else
-                minetest.set_node(e2m3, {name="labyrinthus:blue2"})
-            end
-            one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
-        end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:bow_right_block" or minetest.get_node(e2m2).name == "labyrinthus:bow_left_block" or minetest.get_node(e2m2).name == "labyrinthus:bow_down_block" or minetest.get_node(e2m2).name == "labyrinthus:bow_up_block" then
+	elseif e2m2_name == "labyrinthus:bow_right_block" or e2m2_name == "labyrinthus:bow_left_block" or e2m2_name == "labyrinthus:bow_down_block" or e2m2_name == "labyrinthus:bow_up_block" then
 		for i=10,29 do
 			for k=9,20 do
-				if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_right" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_left" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_up" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_down" then
+				if fg(i,k) == "labyrinthus:bow_right" or fg(i,k) == "labyrinthus:bow_left" or fg(i,k) == "labyrinthus:bow_up" or fg(i,k) == "labyrinthus:bow_down" then
 					minetest.set_node({x=i, y=k, z=-77}, {name="labyrinthus:bow_"..dir1})
 				end
-				if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_right_block" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_left_block" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_up_block" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:bow_down_block" then
+				if fg(i,k) == "labyrinthus:bow_right_block" or fg(i,k) == "labyrinthus:bow_left_block" or fg(i,k) == "labyrinthus:bow_up_block" or fg(i,k) == "labyrinthus:bow_down_block" then
 					minetest.set_node({x=i, y=k, z=-77}, {name="labyrinthus:bow_"..dir1.."_block"})
 				end
 			end
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:dirt" then
+	elseif e1m2_name == "labyrinthus:dirt" then
 		if Dirt_Move2(e1m1,overdirt) or (minetest.get_node(e1m1).name == "labyrinthus:rainbow3" and minetest.get_node({x=e1m1.x, y=e1m1.y-1, z=e1m1.z}).name == "labyrinthus:dirt") then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:dirt_with_yellow_circle" then
+	elseif e1m2_name == "labyrinthus:dirt_with_yellow_circle" then
 		if Dirt_Move2(e1m1,overdirt) or (minetest.get_node(e1m1).name == "labyrinthus:rainbow3" and minetest.get_node({x=e1m1.x, y=e1m1.y-1, z=e1m1.z}).name == "labyrinthus:dirt") then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:dirt_with_red_circle" then
+	elseif e1m2_name == "labyrinthus:dirt_with_red_circle" then
 		if Dirt_Move2(e1m1,overdirt) or (minetest.get_node(e1m1).name == "labyrinthus:rainbow3" and minetest.get_node({x=e1m1.x, y=e1m1.y-1, z=e1m1.z}).name == "labyrinthus:dirt") then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:button2_2" then
+	elseif e1m2_name == "labyrinthus:button2_2" then
 		if Dirt_Move2(e1m1,overdirt) or (minetest.get_node(e1m1).name == "labyrinthus:rainbow3" and minetest.get_node({x=e1m1.x, y=e1m1.y-1, z=e1m1.z}).name == "labyrinthus:dirt") then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		end
-	elseif minetest.get_node(e1m2).name == "labyrinthus:button3_2" then
+	elseif e1m2_name == "labyrinthus:button3_2" then
 		if Dirt_Move2(e1m1,overdirt) or (minetest.get_node(e1m1).name == "labyrinthus:rainbow3" and minetest.get_node({x=e1m1.x, y=e1m1.y-1, z=e1m1.z}).name == "labyrinthus:dirt") then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,1)
 		end
-    elseif minetest.get_node(e2m2).name == "labyrinthus:key1" then
+    elseif e2m2_name == "labyrinthus:key1" then
         if key > 0 then
             player_inv:set_stack("k", 1, "labyrinthus:dirt "..(key-1))
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
         end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:key3" then
+	elseif e2m2_name == "labyrinthus:key3" then
         if key > 0 then
             player_inv:set_stack("k", 1, "labyrinthus:dirt "..(key-1))
 			minetest.set_node(e2m2, {name="air"})
         end
 		local a2 = player_inv:get_stack("a2", 1):get_count()
-		if a2 == 1 then
+		if a2 > 0 then
 			one_step(e1m2,e2m1,e2m2,ko,koad,player,pbjnr,"",false,donetp2,2)
 		end
-	elseif minetest.get_node(e2m2).name == "labyrinthus:yellow_red" then
+	elseif e2m2_name == "labyrinthus:yellow_red" then
 		if dir1 == "up" then
 			local red = player_inv:get_stack("re", 1):get_count()
 			if red > 0 then
@@ -2732,7 +2276,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
             for k=9,20 do
                 if i == (x+10) and (k-(y+8)) < 1 then
                 else
-                    if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp3" and (minetest.get_node({x=i, y=k, z=-77}).name == "air" or minetest.get_node({x=i, y=k, z=-77}).name == "nyancat:nyancat") and f == 0 then
+                    if bg(i,k) == "labyrinthus:tp3" and (fg(i,k) == "air" or fg(i,k) == "nyancat:nyancat") and f == 0 then
 						if e1m3.x ~= i or e1m3.y ~= k then
                             minetest.set_node({x=i, y=k, z=-77}, {name=minetest.get_node(e2m3).name})
 							f = 1
@@ -2743,7 +2287,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
         end
         for i=11,(x+10) do
             for k=9,20 do
-                if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp3" and (minetest.get_node({x=i, y=k, z=-77}).name == "air" or minetest.get_node({x=i, y=k, z=-77}).name == "nyancat:nyancat") and f == 0 then
+                if bg(i,k) == "labyrinthus:tp3" and (fg(i,k) == "air" or fg(i,k) == "nyancat:nyancat") and f == 0 then
 					if e1m3.x ~= i or e1m3.y ~= k then
                         minetest.set_node({x=i, y=k, z=-77}, {name=minetest.get_node(e2m3).name})
                         f = 1
@@ -2816,7 +2360,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
             for k=9,20 do
                 if i == (x+10) and (k-(y+8)) < 1 then
                 else
-                    if ((minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp" and minetest.get_node(e1m2).name == "labyrinthus:tp") or (minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp2" and minetest.get_node({x=i, y=k, z=-77}).name == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp2") or (minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp3" and minetest.get_node({x=i, y=k, z=-77}).name == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp3")) and f == 0 then
+                    if ((bg(i,k) == "labyrinthus:tp" and minetest.get_node(e1m2).name == "labyrinthus:tp") or (bg(i,k) == "labyrinthus:tp2" and fg(i,k) == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp2") or (bg(i,k) == "labyrinthus:tp3" and fg(i,k) == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp3")) and f == 0 then
                         local xx = i-10
                         local yy = k-8
                         if x ~= xx or y ~= yy then
@@ -2831,7 +2375,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
         end
         for i=10,(x+10) do
             for k=9,20 do
-                if ((minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp" and minetest.get_node(e1m2).name == "labyrinthus:tp") or (minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp2" and minetest.get_node({x=i, y=k, z=-77}).name == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp2") or (minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:tp3" and minetest.get_node({x=i, y=k, z=-77}).name == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp3")) and f == 0 then
+                if ((bg(i,k) == "labyrinthus:tp" and minetest.get_node(e1m2).name == "labyrinthus:tp") or (bg(i,k) == "labyrinthus:tp2" and fg(i,k) == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp2") or (bg(i,k) == "labyrinthus:tp3" and fg(i,k) == "air" and minetest.get_node(e1m2).name == "labyrinthus:tp3")) and f == 0 then
                     local xx = i-10
                     local yy = k-8
                     if x ~= xx or y ~= yy then
@@ -2905,25 +2449,24 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			minetest.set_node(e1m2, {name="labyrinthus:empty_gate_purple"})
 		end
 	end
-	if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:ice_with_green" and trfire == true then
+
+	local current_bg = bg(x+10,y+8)
+	if current_bg == "labyrinthus:ice_with_green" and trfire == true then
 		local green = player_inv:get_stack("g", 1):get_count()
         player_inv:set_stack("g", 1, "labyrinthus:dirt "..(green+1))
-    end
-	if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:ice_with_white" and trfire == true then
+    elseif current_bg == "labyrinthus:ice_with_white" and trfire == true then
 		local green = player_inv:get_stack("w", 1):get_count()
         player_inv:set_stack("w", 1, "labyrinthus:dirt "..(green+1))
-    end
-	if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:ice_with_yellow" and trfire == true then
+    elseif current_bg == "labyrinthus:ice_with_yellow" and trfire == true then
 		local yellow = player_inv:get_stack("ye", 1):get_count()
         player_inv:set_stack("ye", 1, "labyrinthus:dirt "..(yellow+1))
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:sand" then
+    elseif current_bg == "labyrinthus:sand" then
         if bones == 1 then
             minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
         end
     end
+
 	local wire = player_inv:get_stack("wire", 1):get_count()
-	
 	if minetest.get_node({x=wire_x+10, y=wire_y+8, z=-77}).name == "air" and wire == 1 and no_wire == false then
 		if minetest.get_node({x=wire_x+10, y=wire_y+8, z=-76}).name == "labyrinthus:cross_switch" or ((minetest.get_node({x=wire_x+10, y=wire_y+8, z=-76}).name == "labyrinthus:tp3" or minetest.get_node({x=wire_x+10, y=wire_y+8, z=-76}).name == "labyrinthus:tp2" or minetest.get_node({x=wire_x+10, y=wire_y+8, z=-76}).name == "labyrinthus:tp") and donetp2 == 1) then
 			if minetest.get_node({x=wire_x+10, y=wire_y+8, z=-76}).name == "labyrinthus:cross_switch" then
@@ -2980,10 +2523,13 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			end
 		end
 	end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:button11" then
+
+	local current_bg = bg(x+10,y+8)
+	local secx = player_inv:get_stack("sx", 1):get_count()
+    local secy = player_inv:get_stack("sy", 1):get_count()
+    if current_bg == "labyrinthus:button11" then
         minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:button12"})
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:moon" then
+    elseif current_bg == "labyrinthus:moon" then
         for i = 9, 30 do
             for j = 0,14 do
                 minetest.set_node({x=i, y=22, z=-89+j}, {name="labyrinthus:stone"})
@@ -2999,8 +2545,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 	    vm:write_to_map()
 	    vm:update_map()
 	    local emin, emax = vm:get_emerged_area()
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:sun" then
+    elseif current_bg == "labyrinthus:sun" then
         for i = 9, 30 do
             for j = 0,14 do
                 minetest.set_node({x=i, y=22, z=-89+j}, {name="labyrinthus:meselamp"})
@@ -3016,17 +2561,9 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 	    vm:write_to_map()
 	    vm:update_map()
 	    local emin, emax = vm:get_emerged_area()
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:time30" then
+    elseif current_bg == "labyrinthus:time30" then
         player_inv:set_stack("time", 1, "labyrinthus:dirt")
-    end
-    local time = player_inv:get_stack("time", 1):get_count()
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name ~= "labyrinthus:time30" and time == 1 then
-        player_inv:set_stack("time", 1, "labyrinthus:dirt 2")
-    end
-	local secx = player_inv:get_stack("sx", 1):get_count()
-    local secy = player_inv:get_stack("sy", 1):get_count()
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:fire" and trfire == true and (secx ~= x or secy ~= y) then
+    elseif current_bg == "labyrinthus:fire" and trfire == true and (secx ~= x or secy ~= y) then
         player_inv:set_stack("f", 1, "labyrinthus:dirt "..(fire+1))
         player_inv:set_stack("a2", 1, nil)
         local fire = player_inv:get_stack("f", 1):get_count()
@@ -3039,32 +2576,33 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
         else
             minetest.chat_send_all("That hurt!")
         end
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:arrow" then
+    elseif current_bg == "labyrinthus:arrow" then
         local a = player_inv:get_stack("a", 1):get_count()
+		local bones = player_inv:get_stack("b", 1):get_count()
         if a == 0 then
             minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:sand"})
-        end
-        local bones = player_inv:get_stack("b", 1):get_count()
-        if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:sand" then
             if bones == 1 then
                 minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
             end
         end
         player_inv:set_stack("a", 1, "labyrinthus:dirt")
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:arrow2" then
+    elseif current_bg == "labyrinthus:arrow2" or current_bg == "labyrinthus:arrow6" then
         minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:sand"})
         local x = player_inv:get_stack("x", 1):get_count()
         local y = player_inv:get_stack("y", 1):get_count()
         local bones = player_inv:get_stack("b", 1):get_count()
-        if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:sand" then
-            if bones == 1 then
-                minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
-            end
-        end
-        player_inv:set_stack("a2", 1, "labyrinthus:dirt")
+		
+		if bones == 1 then
+			minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
+		end
+        if current_bg == "labyrinthus:arrow6" then
+			player_inv:set_stack("a2", 1, "labyrinthus:dirt 2")
+			node_moved = true
+		else
+			player_inv:set_stack("a2", 1, "labyrinthus:dirt")
+		end
         local a = player_inv:get_stack("a", 1):get_count()
+		local a2 = player_inv:get_stack("a2", 1):get_count()
 		if a == 0 then
 			if dir1 == "right" then
 				move_control(player, pointed_thing, Right, Left, 1)
@@ -3086,20 +2624,17 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 				move_control(player, pointed_thing, Left, Right, 3)
 			end
 		end
-    end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:boom" then
+    elseif current_bg == "labyrinthus:boom" then
         minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:sand"})
         local x = player_inv:get_stack("x", 1):get_count()
         local y = player_inv:get_stack("y", 1):get_count()
         local bones = player_inv:get_stack("b", 1):get_count()
-        if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:sand" then
-            if bones == 1 then
-                minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
-            end
-        end
+		if bones == 1 then
+			minetest.set_node({x=x+10, y=y+8, z=-76}, {name="labyrinthus:bones"})
+		end
         for j=10,29 do
             for l=9,20 do
-                if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:tnt" then
+                if fg(j,l) == "labyrinthus:tnt" then
                     minetest.set_node({x=j, y=l, z=-77}, {name="air"})
                     if minetest.get_node({x=j-1, y=l, z=-77}).name == "labyrinthus:cobble" then
                         minetest.set_node({x=j-1, y=l, z=-77}, {name="air"})
@@ -3116,6 +2651,10 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
                 end
             end
         end
+    end
+	local time = player_inv:get_stack("time", 1):get_count()
+	if current_bg ~= "labyrinthus:time30" and time == 1 then
+        player_inv:set_stack("time", 1, "labyrinthus:dirt 2")
     end
 	if dir1 == "up" and minetest.get_node({x=e2m1.x, y=e2m1.y-1, z=e2m1.z}).name == "labyrinthus:backward_arrow" then
 		if minetest.get_node({x=e2m1.x, y=e2m1.y, z=e2m1.z}).name == "air" and Dirt_Move3(e1m1.x,e1m1.y,dir1,"wood") and wood_moved == false then
@@ -3151,7 +2690,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
     local dd = 0
     for i=10,29 do
         for k=9,20 do
-            if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button12" and minetest.get_node({x=i, y=k, z=-77}).name == "air" then
+            if bg(i,k) == "labyrinthus:button12" and fg(i,k) == "air" then
                 dd = dd+1
             end
         end
@@ -3159,7 +2698,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
     if dd == 2 then
         for i=10,29 do
             for k=9,20 do
-                if minetest.get_node({x=i, y=k, z=-76}).name == "labyrinthus:button12" and minetest.get_node({x=i, y=k, z=-77}).name == "air" then
+                if bg(i,k) == "labyrinthus:button12" and fg(i,k) == "air" then
                     minetest.set_node({x=i, y=k, z=-77}, {name="labyrinthus:button13"})
                     minetest.set_node({x=i, y=k, z=-76}, {name="labyrinthus:sand"})
                 end
@@ -3169,15 +2708,15 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
     for j=10,29 do
         for l=9,20 do
 			local time_string = "labyrinthus:time"
-			if string.sub(minetest.get_node({x=j, y=l, z=-76}).name, 1, #time_string) == time_string and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and pon == 0 then
+			if string.sub(bg(j,l), 1, #time_string) == time_string and fg(j,l) == "labyrinthus:pbj_pup" and pon == 0 then
 				pon = 1
 			end
-			if string.sub(minetest.get_node({x=j, y=l, z=-76}).name, 1, #time_string) == time_string and minetest.get_node({x=j, y=l, z=-77}).name ~= "labyrinthus:pbj_pup" and pon == 1 then
+			if string.sub(bg(j,l), 1, #time_string) == time_string and fg(j,l) ~= "labyrinthus:pbj_pup" and pon == 1 then
 				pon = 2
 			end
         end
     end
-    if minetest.get_node({x=x+10, y=y+8, z=-76}).name == "nyancat:nyancat_rainbow" or minetest.get_node({x=x+10, y=y+8, z=-76}).name == "labyrinthus:rainbow2" then
+    if bg(x+10,y+8) == "nyancat:nyancat_rainbow" or bg(x+10,y+8) == "labyrinthus:rainbow2" then
         minetest.set_node({x=x+10, y=y+8, z=-77}, {name="air"})
         player_inv:set_stack("x", 1, nil)
         player_inv:set_stack("y", 1, nil)
@@ -3238,6 +2777,7 @@ function move(player,e1m1,e1m2,e1m3,e2m1,e2m2,e2m3,ko,koad,dir1,dir2,pbjnr,trfir
 			end
 		end
 	end
+	return node_moved
 end
 
 function move_dir(player, dx, dy, dz, ko, koad, dir1, dir2, pbjnr, cond, overdirt, trfire)
@@ -3245,6 +2785,7 @@ function move_dir(player, dx, dy, dz, ko, koad, dir1, dir2, pbjnr, cond, overdir
 	local x = inv:get_stack("x", 1):get_count()
 	local y = inv:get_stack("y", 1):get_count()
 	local koadf = player:get_inventory():get_stack(ko, 1):get_count()+koad
+	local node_moved = false
 	if cond(x, y) then
 		local base = {x = x + 10, y = y + 8, z = -76}
 		local e1 = {
@@ -3257,27 +2798,28 @@ function move_dir(player, dx, dy, dz, ko, koad, dir1, dir2, pbjnr, cond, overdir
 			{x = e1[2].x, y = e1[2].y, z = -77},
 			{x = e1[3].x, y = e1[3].y, z = -77}
 		}
-		move(player, e1[1], e1[2], e1[3], e2[1], e2[2], e2[3], ko, koadf, dir1, dir2, pbjnr, trfire, overdirt)
+		node_moved = move(player, e1[1], e1[2], e1[3], e2[1], e2[2], e2[3], ko, koadf, dir1, dir2, pbjnr, trfire, overdirt)
 	end
+	return node_moved
 end
 
 function Right(player, overdirt, trfire)
-	move_dir(player, 1, 0, 0, "x", 1, "right", "left", 1,
+	return move_dir(player, 1, 0, 0, "x", 1, "right", "left", 1,
 		function(x, y) return x < 19 and x > -1 and y > 0 end, overdirt, trfire)
 end
 
 function Left(player, overdirt, trfire)
-	move_dir(player, -1, 0, 0, "x", -1, "left", "right", 3,
+	return move_dir(player, -1, 0, 0, "x", -1, "left", "right", 3,
 		function(x, y) return x > 0 and x < 20 and y > 0 end, overdirt, trfire)
 end
 
 function Up(player, overdirt, trfire)
-	move_dir(player, 0, 1, 0, "y", 1, "up", "down", 4,
+	return move_dir(player, 0, 1, 0, "y", 1, "up", "down", 4,
 		function(x, y) return y < 12 and y > 0 end, overdirt, trfire)
 end
 
 function Down(player, overdirt, trfire)
-	move_dir(player, 0, -1, 0, "y", -1, "down", "up", 2,
+	return move_dir(player, 0, -1, 0, "y", -1, "down", "up", 2,
 		function(x, y) return y > 1 and y < 13 end, overdirt, trfire)
 end
 
@@ -3288,32 +2830,39 @@ function move_control(player, overdirt, func, func2, r)
     local ff = 0
     tptp = 0
     player_inv:set_stack("r", 1, "labyrinthus:dirt "..r)
-	while ff == 0 and a2 == 1 and tptp < 10 do
-		local x = player_inv:get_stack("x", 1):get_count()
-        local y = player_inv:get_stack("y", 1):get_count()
-        local a = player_inv:get_stack("a", 1):get_count()
-		if a == 0 then
-			func(player, overdirt, true)
-        else
-            func2(player, overdirt, true)
-        end
-		local x2 = player_inv:get_stack("x", 1):get_count()
-        local y2 = player_inv:get_stack("y", 1):get_count()
-		if x == x2 and y == y2 then
+	node_moved = false
+	
+	while ff == 0 and a2 > 0 and tptp < 10  do
+		if not node_moved or a2 ~= 2 then
+			local x = player_inv:get_stack("x", 1):get_count()
+			local y = player_inv:get_stack("y", 1):get_count()
+			local a = player_inv:get_stack("a", 1):get_count()
+			if a == 0 then
+				node_moved = func(player, overdirt, true)
+			else
+				node_moved = func2(player, overdirt, true)
+			end
+			local x2 = player_inv:get_stack("x", 1):get_count()
+			local y2 = player_inv:get_stack("y", 1):get_count()
+			if x == x2 and y == y2 then
+				ff = 1
+			end
+		else
 			ff = 1
 		end
+		a2 = player_inv:get_stack("a2", 1):get_count()
 	end
 	local a = player_inv:get_stack("a", 1):get_count()
-    if a == 0 then
+    if a == 0 and not node_moved then
         if a2 == 1 then
             func(player, overdirt, false)
-        else
+		elseif a2 == 0 then
             func(player, overdirt, true)
         end
-    else
+    elseif not node_moved then
         if a2 == 1 then
             func2(player, overdirt, false)
-        else
+        elseif a2 == 0 then
             func2(player, overdirt, true)
         end
     end
@@ -3431,7 +2980,7 @@ function Shot(player)
         minetest.after(0.1, function() 
             for i=10,29 do
                 for k=9,20 do
-                    if minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:ball2" or minetest.get_node({x=i, y=k, z=-77}).name == "labyrinthus:ball4" then
+                    if fg(i,k) == "labyrinthus:ball2" or fg(i,k) == "labyrinthus:ball4" then
                         minetest.set_node({x=i, y=k, z=-77}, {name="air"})
                     end
                 end
@@ -3466,30 +3015,30 @@ function Other(player,ri)
 				ll = l-1
 			end
 			local time_string = "labyrinthus:time"
-			if string.sub(minetest.get_node({x=j, y=l, z=-76}).name, 1, #time_string) == time_string and minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and d == 0 then
+			if string.sub(bg(j,l), 1, #time_string) == time_string and fg(j,l) == "labyrinthus:pbj_pup" and d == 0 then
 				dd = 1
 			end
-			if minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:sand" and d == 0 then
+			if fg(j,l) == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:sand" and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1
-			elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:sand" and d == 0 then
+			elseif fg(j,l) == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:sand" and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1
-			elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:dirt" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:dirt" and d == 0 then
+			elseif fg(j,l) == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and bg(j,l) == "labyrinthus:dirt" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:dirt" and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1
-			elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and minetest.get_node({x=j, y=l, z=-76}).name == "labyrinthus:dirt" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:dirt" and d == 0 then
+			elseif fg(j,l) == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and bg(j,l) == "labyrinthus:dirt" and minetest.get_node({x=jj, y=ll, z=-76}).name == "labyrinthus:dirt" and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1	
-			elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and dd == 1 and d == 0 then
+			elseif fg(j,l) == "labyrinthus:pbj_pup" and minetest.get_node({x=jj, y=ll, z=-77}).name == "air" and dd == 1 and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1
-			elseif minetest.get_node({x=j, y=l, z=-77}).name == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and dd == 1 and d == 0 then
+			elseif fg(j,l) == "labyrinthus:pbj_pup" and (minetest.get_node({x=jj, y=ll, z=-77}).name == "nyancat:nyancat" or minetest.get_node({x=jj, y=ll, z=-77}).name == "labyrinthus:nyancat2") and dd == 1 and d == 0 then
 				minetest.set_node({x=j, y=l, z=-77}, {name="air"})
 				minetest.set_node({x=jj, y=ll, z=-77}, {name="labyrinthus:pbj_pup"})
 				d = 1
@@ -3587,10 +3136,8 @@ function Is_Node(x,y,block)
 				if block ~= "blue" and minetest.get_node({x=x, y=y, z=-76}).name == "labyrinthus:blue1" then
 					d = 1
 				end
-				if block ~= "dirt" and Is_Node(x,y,"group_dirt") then
-					if block ~= "wood" then
-						d = 1
-					end
+				if block ~= "dirt" and block ~= "wood" and Is_Node(x,y,"group_dirt") then
+					d = 1
 				end
 				if block ~= "arrow4" and minetest.get_node({x=x, y=y, z=-76}).name == "labyrinthus:arrow4_2" then
 					d = 1
@@ -3674,6 +3221,17 @@ function Load(player)
 	player_inv:set_size("sy", 1)
 end
 
+local function split_utf8(str)
+    local chars = {}
+    str = str:gsub("\r", "")
+
+    for char in str:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        chars[#chars + 1] = char
+    end
+
+    return chars
+end
+
 function New(player,page,art,num)
     local player_inv = player:get_inventory()
     Load(player)
@@ -3743,46 +3301,48 @@ function New(player,page,art,num)
 			end
 		end
 		for j = 1, 12 do
-			for i = 1, string.len(string.gsub(ar1[j], "\r", "")) do
-				if string.sub(ar1[j], i, i) == "s" then
+			local zeichen = split_utf8(ar1[j])
+			for i = 1, #zeichen do
+				if zeichen[i] == "s" then
 					if num == 1 then
 						minetest.set_node({x=i+9, y=(13-j)+8, z=-76}, {name="labyrinthus:time30"})
 					else
 						minetest.set_node({x=i+9, y=(13-j)+8, z=-76}, {name="labyrinthus:time"..ar3[16]})
 					end
 				else
-					minetest.set_node({x=i+9, y=(13-j)+8, z=-76}, {name=get_item_list(node_list1,string.sub(ar1[j], i, i),1,2)})
+					minetest.set_node({x=i+9, y=(13-j)+8, z=-76}, {name=get_item_list(node_list1,zeichen[i],1,2)})
 				end
 			end
 		end
 		for j = 1, 12 do
-			for i = 1, string.len(string.gsub(ar2[j], "\r", "")) do
-				if string.sub(ar2[j], i, i) == "D" then
+			local zeichen = split_utf8(ar2[j])
+			for i = 1, #zeichen do
+				if zeichen[i] == "D" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:yellow_block", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == ":" then
+				elseif zeichen[i] == ":" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_10100000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == ";" then
+				elseif zeichen[i] == ";" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_10000000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "<" then
+				elseif zeichen[i] == "<" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_01000000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == ">" then
+				elseif zeichen[i] == ">" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_00100000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "|" then
+				elseif zeichen[i] == "|" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_00010000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "." then
+				elseif zeichen[i] == "." then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_01010000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "," then
+				elseif zeichen[i] == "," then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_11000000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "-" then
+				elseif zeichen[i] == "-" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_01100000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "_" then
+				elseif zeichen[i] == "_" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_00110000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "#" then
+				elseif zeichen[i] == "#" then
 					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name="labyrinthus:wire_10010000", param2 = 8})
-				elseif string.sub(ar2[j], i, i) == "\\" then
-					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name=get_item_list(node_list2,string.sub(ar2[j], i, i),1,2), param2 = 8})
+				elseif zeichen[i] == "\\" then
+					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name=get_item_list(node_list2,zeichen[i],1,2), param2 = 8})
 				else
-					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name=get_item_list(node_list2,string.sub(ar2[j], i, i),1,2)})
+					minetest.set_node({x=i+9, y=(13-j)+8, z=-77}, {name=get_item_list(node_list2,zeichen[i],1,2)})
 				end
 			end
 		end
@@ -3880,7 +3440,7 @@ function New(player,page,art,num)
 			local emin, emax = vm:get_emerged_area()
 			for j=10,29 do
 				for l=9,20 do
-					if minetest.get_node({x=j, y=l, z=-77}).name == "nyancat:nyancat" then
+					if fg(j,l) == "nyancat:nyancat" then
 						local fire = player_inv:get_stack("f", 1):get_count()
 						if fire > 0 then
 							minetest.set_node({x=j, y=l, z=-77}, {name="labyrinthus:nyancat2"})
@@ -3962,9 +3522,9 @@ local world_levels = {
     wde = {world=5, idx=5, max=175, height=25, progress=100, prev="wdd", next="wdf"},
     wdf = {world=5, idx=6, max=175, height=25, progress=125, prev="wde", next="wdg"},
     wdg = {world=5, idx=7, max=175, height=25, progress=150, prev="wdf", next=false, text="You have finished world 5!", size="5.7"},
-    wea = {world=6, idx=1, max=60, height=25, progress=0,   prev="",    next="web"},
-    web = {world=6, idx=2, max=60, height=25, progress=25,  prev="wea", next="wec"},
-    wec = {world=6, idx=3, max=60, height=10, progress=50,  prev="web", next=false, text="more comming soon", size="2.7"},
+    wea = {world=6, idx=1, max=75, height=25, progress=0,   prev="",    next="web"},
+    web = {world=6, idx=2, max=75, height=25, progress=25,  prev="wea", next="wec"},
+    wec = {world=6, idx=3, max=75, height=25, progress=50,  prev="web", next=false, text="more comming soon", size="5.7"},
 }
 
 for world_id = 1, 6 do
@@ -4099,15 +3659,7 @@ function add_to_layerA(player, meta, i, j)
 	elseif n1x == 9 and n1y == 5 then
 		node_letter, new_letter = check_num_items(meta, player, "\"", {"R", "S", ".", "'", "\""}, 60, "yellow orbs")
 	elseif n1x == 11 and n1y == 5 then
-		node_letter = "T"
-		if j == 12 or check_ground(meta:get_string("na"..letter(i)..letter(j+1)), "T") == false or meta:get_string("nb"..letter(i)..letter(j)) ~= "0" then
-			new_letter = false
-			meta:set_string("error_message", "You can not place that there!")
-			player:set_inventory_formspec(create2.get_formspec(player))
-			minetest.show_formspec(player:get_player_name(), "create2" , create2.get_formspec(player))
-		else
-			meta:set_string("nb"..letter(i)..letter(j+1), "D")
-		end
+		node_letter = place_only_once(meta, "T", "na")
 	elseif n1x == 13 and n1y == 5 then
 		node_letter, new_letter = check_num_items(meta, player, "W", {"W", "X", "["}, 10, "red orbs")
 	elseif n1x == 1 and n1y == 6 then	
@@ -4163,16 +3715,6 @@ function add_to_layerB(player, meta, i, j)
 		node_letter = place_only_once(meta, "K", "nb")			
 	elseif n2x == 7 and n2y == 4 then	
 		node_letter = place_only_once(meta, "L", "nb")
-	elseif n2x == 10 and n2y == 4 then	
-		node_letter = "D"
-		if j == 1 or meta:get_string("nb"..letter(i)..letter(j-1)) ~= "0" or check_ground(meta:get_string("na"..letter(i)..letter(j))) == false then
-			new_letter = false
-			meta:set_string("error_message", "You can not place that there!")
-			player:set_inventory_formspec(create2.get_formspec(player))
-			minetest.show_formspec(player:get_player_name(), "create2" , create2.get_formspec(player))
-		else
-			meta:set_string("na"..letter(i)..letter(j-1), "T")
-		end
 	else
 		node_letter = get_item_list2(node_list2, n2x, n2y, 1)
 	end
@@ -4287,15 +3829,17 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
 			local s = ""
 			for j=1,12 do
 				s = file:read("*l")
-				for i = 1, string.len(s) do
-					meta:set_string("na"..letter(i)..letter(j),string.sub(s, i, i))
+				local zeichen = split_utf8(s)
+				for i = 1, #zeichen do
+					meta:set_string("na"..letter(i)..letter(j), zeichen[i])
 				end
 			end
 			file:read("*l")
 			for j=1,12 do
 				s = file:read("*l")
-				for i = 1, string.len(s) do
-					meta:set_string("nb"..letter(i)..letter(j),string.sub(s, i, i))
+				local zeichen = split_utf8(s)
+				for i = 1, #zeichen do
+					meta:set_string("nb"..letter(i)..letter(j), zeichen[i])
 				end
 			end
 			file:read("*l")
