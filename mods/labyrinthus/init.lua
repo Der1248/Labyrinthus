@@ -78,7 +78,7 @@ minetest.register_on_joinplayer(function(player)
 		offset = {x=0, y=30},
 		alignment = {x=1, y=0},
 		number = 0xFFFFFF ,
-		text = "Game Version	 :  2.20.0",
+		text = "Game Version	 :  2.20.1",
 	})
     hud_levels[name] = player:hud_add({
 		hud_elem_type = "text",
@@ -3821,6 +3821,8 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
 			minetest.show_formspec(player:get_player_name(), "create2" , create2.get_formspec(player))
 			player:set_inventory_formspec(create2.get_formspec(player))
 		end
+	elseif fields.import then
+		minetest.show_formspec(player:get_player_name(), "import" , import.get_formspec(player))
 	elseif fields.change then
 		local meta = player:get_meta()
 		if meta:get_string("celected") ~= "" then
